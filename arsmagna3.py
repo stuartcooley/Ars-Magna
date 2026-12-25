@@ -22,7 +22,8 @@ Usage
     python3 arsmagna3.py "HOWARD LUTNICK" --slang      # slang + shorthand, flagged with meanings
     python3 arsmagna3.py "YOUR NAME" --time 15 --rank-time 10
 
-Needs model.json.gz beside this file (python3 build_model.py makes it).
+Needs model.json.gz (and slang.json for --slang) beside this file. If they are missing it
+downloads them from DATA_URL (set near the top), or rebuilds the model with build_model.py.
 
 HONEST LIMIT: the score measures how *fluent* a phrase is, not whether it is *meaningful*.
 It cannot know that "anchor body palm" suits a particular person. It narrows thousands of
@@ -42,6 +43,39 @@ sys.path.insert(0, HERE)
 import arsmagna as base  # noqa: E402  (the solver)
 
 NTAGS = 13  # 12 word types + END
+
+# Where the small data files (model.json.gz, slang.json) are fetched from if they are not
+# beside the program. Put your repository's raw address here (note the trailing slash); it is set to the author's repo:
+#   "https://raw.githubusercontent.com/YOUR-NAME/Ars-magna/main/"
+# or set the ARSMAGNA_DATA_URL environment variable. If neither works, the model is rebuilt
+# from public corpora with build_model.py (a few minutes, once).
+DATA_URL = os.environ.get("ARSMAGNA_DATA_URL", "https://raw.githubusercontent.com/stuartcooley/Ars-magna/main/")
+
+
+def ensure_file(name):
+    """Return the path of a data file, downloading it (or building it) the first time."""
+    path = os.path.join(HERE, name)
+    if os.path.exists(path):
+        return path
+    if "YOUR-NAME" not in DATA_URL:
+        try:
+            import urllib.request
+            print(f"  downloading {name} ...", file=sys.stderr)
+            urllib.request.urlretrieve(DATA_URL + name, path)
+            return path
+        except Exception as e:  # network or 404: fall through to the fallbacks
+            print(f"  could not download {name} ({e})", file=sys.stderr)
+            if os.path.exists(path):
+                os.remove(path)
+    if name == "model.json.gz" and os.path.exists(os.path.join(HERE, "build_model.py")):
+        print("  building model.json.gz from public corpora (a few minutes, once) ...", file=sys.stderr)
+        base.fetch("common.txt")
+        import build_model
+        build_model.main()
+        if os.path.exists(path):
+            return path
+    sys.exit(f"{name} not found. Put it beside arsmagna3.py"
+             f"{' or run: python3 build_model.py' if name == 'model.json.gz' else ''}.")
 
 # Search ladder. If a level finds fewer than --min-results anagrams, the next one relaxes the
 # guardrails: shorter words and rarer words allowed, then the full 370,000-word dictionary.
@@ -290,11 +324,8 @@ def main():
     except Exception:
         pass
 
-    mpath = os.path.join(HERE, "model.json.gz")
-    if not os.path.exists(mpath):
-        sys.exit("model.json.gz not found. Run:  python3 build_model.py")
-    model = Model(mpath)
-    db = load_slang(os.path.join(HERE, "slang.json")) if a.slang else {}
+    model = Model(ensure_file("model.json.gz"))
+    db = load_slang(ensure_file("slang.json")) if a.slang else {}
     model.set_slang(db)
 
     # Targets: the name itself, plus (optionally) the name with a title or a middle initial.
