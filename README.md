@@ -97,3 +97,12 @@ Check each project's license before redistributing the lists.
 ## Author
 
 Stuart Alan Cooley, 2026.
+
+
+## Web version: Mr. Machine Tool (no Python needed)
+
+The `web/` folder is a browser version of the smart solver. It gives the same ranked results as `arsmagna3.py`, runs entirely on your own device, and works on a phone or a computer. Type a name, tap Find anagrams, and use Options for slang flags, titles, a middle initial and search effort.
+
+To use it online, turn on GitHub Pages for this repository (Settings, then Pages, then deploy from the main branch), then open `https://stuartcooley.github.io/Ars-magna/web/`.
+
+To use it on your own computer, download the `web` folder, run `python3 -m http.server` inside it, and open `http://localhost:8000`. Opening `index.html` straight from disk will not work, because browsers block a page from loading its own data files that way.
