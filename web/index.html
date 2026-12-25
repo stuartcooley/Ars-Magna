@@ -200,7 +200,8 @@ footer p{margin:0 0 6px}
       return;
     }
     setStatus(r.found.toLocaleString() + ' anagrams of ' + r.letters + ' letters found in ' + r.solveSec.toFixed(1) + 's.' +
-      (r.timedOut ? ' (Search hit its time limit; more may exist.)' : '') + lvl);
+      (r.timedOut ? ' (Search hit its time limit; more may exist.)' : '') + lvl +
+      (r.results.some((x) => x.label) ? ' Results tagged "adds" use an extra letter that is not in your name.' : ''));
     r.results.forEach((x, i) => {
       const li = el('li', 'res' + (i < 3 ? ' top' : ''));
       li.appendChild(el('div', 'n', String(i + 1)));
@@ -209,7 +210,7 @@ footer p{margin:0 0 6px}
       const meta = el('div', 'meta');
       meta.appendChild(el('span', null, x.tags.join(' ')));
       meta.appendChild(el('span', null, 'score ' + x.score.toFixed(2)));
-      if (x.label) meta.appendChild(el('span', 'chip', '+' + x.label));
+      if (x.label) meta.appendChild(el('span', 'chip', x.label.endsWith('.') ? 'adds spare letter ' + x.label.slice(0, -1) : 'adds title ' + x.label));
       body.appendChild(meta);
       li.appendChild(body);
       const cp = el('button', 'copy', 'Copy'); cp.type = 'button';
