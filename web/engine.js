@@ -12,6 +12,13 @@
     { name: 'loose', minWord: 3, minCount: 0, maxWords: 5, rich: true },
   ];
   const TITLES = ['Mr', 'Mrs', 'Ms', 'Miss', 'Dr', 'Don', 'Lord', 'Lady', 'Sir', 'AG', 'Jr', 'Sr', 'II'];
+  /* titles are words made from the name's own letters: lower-case key -> [display, position] */
+  const TITLE_INFO = new Map([
+    ['mr', ['Mr.', 'pre']], ['mrs', ['Mrs.', 'pre']], ['ms', ['Ms.', 'pre']], ['miss', ['Miss', 'pre']],
+    ['dr', ['Dr.', 'pre']], ['don', ['Don', 'pre']], ['lord', ['Lord', 'pre']], ['lady', ['Lady', 'pre']],
+    ['sir', ['Sir', 'pre']], ['ag', ['AG', 'pre']], ['jr', ['Jr.', 'post']], ['sr', ['Sr.', 'post']],
+    ['ii', ['II', 'post']],
+  ]);
   const FUNCTION = new Set(['DET', 'PREP', 'CONJ', 'TO', 'AUX', 'PRON']);
   const cap1 = (w) => w.charAt(0).toUpperCase() + w.slice(1);
 
@@ -46,6 +53,7 @@
     }
 
     show(w, cap = true) {
+      if (this.titles && this.titles.has(w)) return TITLE_INFO.get(w)[0];
       const e = this.slang.get(w);
       if (e) return cap ? e.d : (e.k !== 'text shorthand' ? e.d.toLowerCase() : e.d);
       return cap ? cap1(w) : w;
@@ -283,6 +291,7 @@
     const deadline = Date.now() + timeLimitMs;
     let nodes = 0, stop = false;
     const vowelIx = [0, 4, 8, 14, 20, 24]; // a e i o u y
+    const hasVowelless = usable.some((e) => !e.idx.some((i) => vowelIx.includes(i))); // e.g. Mr, Dr
 
     function search(rem, size, chosen, left) {
       nodes++;
@@ -291,7 +300,7 @@
       if (found.size >= cap) { stop = true; return; }
       if (size === 0) { const p = chosen.slice().sort(); found.set(p.join(' '), p); return; }
       if (left === 0) return;
-      if (!vowelIx.some((i) => rem[i] > 0)) return;
+      if (!hasVowelless && !vowelIx.some((i) => rem[i] > 0)) return;
       let pivot = -1, pl = Infinity;
       for (let i = 0; i < 26; i++) if (rem[i] > 0 && byLetter[i].length < pl) { pl = byLetter[i].length; pivot = i; }
       for (const e of byLetter[pivot]) {
@@ -331,6 +340,7 @@
     }
     for (const w of (opts.add || [])) out.set(w.toLowerCase().replace(/[^a-z]/g, ''), 900);
     for (const w of slangDb.keys()) out.set(w, 900);
+    if (opts.titles) for (const w of TITLE_INFO.keys()) out.set(w, 900);
     out.delete('');
     return { rank: out, useRich, mw, mc };
   }
@@ -343,9 +353,9 @@
     const say = progress || (() => {});
     const slangDb = opts.slang ? slangAll : new Map();
     model.setSlang(slangDb);
+    model.titles = opts.titles ? TITLE_INFO : null;
     const target = opts.target;
     const targets = [['', target]];
-    if (opts.titles) for (const t of TITLES) targets.push([t.toUpperCase(), target + ' ' + t]);
     if (opts.initial) for (const c of 'abcdefghijklmnopqrstuvwxyz') targets.push([c.toUpperCase() + '.', target + ' ' + c]);
     const searchMs = (opts.searchSec || 5) * 1000;
     const per = Math.max(500, searchMs / targets.length);
@@ -391,7 +401,14 @@
     let ranked = [], done = 0;
     for (const [bag, label] of pool) {
       if (Date.now() - t1 > rankMs) break;
-      const [s, order] = bestOrder(model, bag);
+      let s, order;
+      const tw = opts.titles ? bag.filter((w) => TITLE_INFO.has(w)) : [];
+      if (tw.length === 1 && bag.length > 1) {
+        const rest = bag.slice(); rest.splice(rest.indexOf(tw[0]), 1);
+        const [s0, o0] = bestOrder(model, rest);
+        s = s0 + 0.4;
+        order = TITLE_INFO.get(tw[0])[1] === 'pre' ? [tw[0], ...o0] : [...o0, tw[0]];
+      } else [s, order] = bestOrder(model, bag);
       ranked.push([s, order, label]);
       done++;
       if ((done & 63) === 0) await tick();
@@ -406,8 +423,17 @@
       const top = [];
       let i = 0;
       for (const [s, order, label] of ranked.slice(0, refine)) {
-        const [s2, order2, text] = chunkBest(model, order);
-        top.push([s2, order2, label, text]);
+        const tw = opts.titles ? order.filter((w) => TITLE_INFO.has(w)) : [];
+        if (tw.length === 1 && order.length > 1) {
+          const pre = TITLE_INFO.get(tw[0])[1] === 'pre';
+          const rest = order.filter((w) => w !== tw[0]);
+          const [s2, o2, t2] = chunkBest(model, rest);
+          const td = model.show(tw[0]);
+          top.push([s2 + 0.4, pre ? [tw[0], ...o2] : [...o2, tw[0]], label, pre ? td + ' ' + t2 : t2 + ', ' + td]);
+        } else {
+          const [s2, order2, text] = chunkBest(model, order);
+          top.push([s2, order2, label, text]);
+        }
         if ((++i & 31) === 0) await tick();
       }
       top.sort((x, y) => y[0] - x[0]);
@@ -417,7 +443,7 @@
     }
 
     const results = finalList.slice(0, opts.best || 10).map(([s, order, label, text]) => {
-      const tags = model.score(order, true)[1];
+      const tags = model.score(order, true)[1].map((t, i) => (opts.titles && TITLE_INFO.has(order[i]) ? 'TITLE' : t));
       const flags = [];
       for (const w of order) {
         const e = slangDb.get(w);

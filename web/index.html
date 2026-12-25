@@ -78,8 +78,8 @@ select{font:500 14px var(--body);padding:8px;border:1px solid var(--line);border
     <summary>Options</summary>
     <div class="opts">
       <label><input type="checkbox" id="o-slang"><span>Allow slang and text-speak<small>SMH, IKR, D'oh, Fo' ... each is flagged with its meaning.</small></span></label>
-      <label><input type="checkbox" id="o-titles"><span>Try titles<small>Mr, Mrs, Ms, Miss, Dr, Don, Lord, Lady, Sir, AG, Jr, Sr, II.</small></span></label>
-      <label><input type="checkbox" id="o-initial"><span>Try a middle initial<small>Adds one spare letter, A to Z.</small></span></label>
+      <label><input type="checkbox" id="o-titles"><span>Allow titles<small>Lets Mr., Mrs., Ms., Dr., Sir, Lord, Jr. and the like appear, built from your own letters.</small></span></label>
+      <label><input type="checkbox" id="o-initial"><span>Try a middle initial<small>Starred results assume the person has that initial, A to Z.</small></span></label>
       <label><input type="checkbox" id="o-hide"><span>Hide the name itself<small>If it is an anagram of itself.</small></span></label>
       <label><input type="checkbox" id="o-punct" checked><span>Commas and hyphens<small>Lets "Daily Low Dutch Rank" become "Daily Dutch, Low-rank".</small></span></label>
       <div class="sel"><label for="o-effort" style="display:inline">Search effort</label>
@@ -179,6 +179,7 @@ footer p{margin:0 0 6px}
       target, best: 10, slang: $('o-slang').checked, titles: $('o-titles').checked, initial: $('o-initial').checked,
       hideSelf: $('o-hide').checked, punct: $('o-punct').checked,
     }, effort());
+    lastOpts = opts; hint.hidden = true;
     runId++; setBusy(true); setStatus('Searching...');
     if (worker) worker.postMessage({ type: 'run', id: runId, opts });
     else {
@@ -191,26 +192,44 @@ footer p{margin:0 0 6px}
 
   function el(tag, cls, text) { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
 
+  let lastOpts = null;
+  const hint = el('div', 'note hint'); hint.hidden = true;
+  $('status').after(hint);
+  function maybeHint(r) {
+    hint.hidden = true;
+    const o = lastOpts;
+    if (!o || o.initial) return;
+    const words = o.target.trim().split(/\s+/);
+    const looksLikeName = words.length >= 2 && words.length <= 3 && words.every((w) => /^[A-Za-z'.-]+$/.test(w)) && !words.some((w) => w.replace(/\./g, '').length === 1);
+    if (!looksLikeName || r.found >= 120) return;
+    hint.textContent = '';
+    hint.appendChild(document.createTextNode('Only ' + r.found.toLocaleString() + ' exact anagrams. If this person has a middle initial, adding it opens up many more. '));
+    const b = el('button', 'copy', 'Try a middle initial'); b.type = 'button';
+    b.addEventListener('click', () => { $('o-initial').checked = true; hint.hidden = true; run(); });
+    hint.appendChild(b); hint.hidden = false;
+  }
+
   function show(r) {
     setBusy(false);
     out.textContent = '';
+    maybeHint(r);
     const lvl = r.level === 'standard' ? '' : ' Guardrails were relaxed (' + r.level + ' level) to find these.';
     if (!r.results.length) {
-      setStatus('Nothing found, even with the guardrails down. Try titles, a middle initial or slang.', true);
+      setStatus('Nothing found, even with the guardrails down. Try allowing titles, a middle initial or slang.', true);
       return;
     }
     setStatus(r.found.toLocaleString() + ' anagrams of ' + r.letters + ' letters found in ' + r.solveSec.toFixed(1) + 's.' +
       (r.timedOut ? ' (Search hit its time limit; more may exist.)' : '') + lvl +
-      (r.results.some((x) => x.label) ? ' Results tagged "adds" use an extra letter that is not in your name.' : ''));
+      (r.results.some((x) => x.label) ? ' * Starred results assume a middle initial. They use a letter that is not in the name as typed, so use them only if the person really has that initial.' : ''));
     r.results.forEach((x, i) => {
       const li = el('li', 'res' + (i < 3 ? ' top' : ''));
       li.appendChild(el('div', 'n', String(i + 1)));
       const body = el('div');
-      body.appendChild(el('div', 'phrase', x.text));
+      body.appendChild(el('div', 'phrase', x.label ? x.text + '*' : x.text));
       const meta = el('div', 'meta');
       meta.appendChild(el('span', null, x.tags.join(' ')));
       meta.appendChild(el('span', null, 'score ' + x.score.toFixed(2)));
-      if (x.label) meta.appendChild(el('span', 'chip', x.label.endsWith('.') ? 'adds spare letter ' + x.label.slice(0, -1) : 'adds title ' + x.label));
+      if (x.label) meta.appendChild(el('span', 'chip', x.label.endsWith('.') ? 'only if middle initial is ' + x.label.slice(0, -1) : 'adds title ' + x.label));
       body.appendChild(meta);
       li.appendChild(body);
       const cp = el('button', 'copy', 'Copy'); cp.type = 'button';
