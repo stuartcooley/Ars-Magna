@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mr. Machine Tool</title>
+<meta name="claude:search" content="A complete-anagram finder: type a name or phrase and get phrases that use every letter exactly once, ordered so they read like English and ranked best first. Options add titles like Dr and Lord, a middle initial, and flagged slang or text shorthand with meanings. Runs entirely in the browser on a phone or computer; a tool in the spirit of the old Ars Magna anagram programs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a machinist's work order. One narrow column, ruled rows, safety orange only where something can be pressed. */
+:root{
+  --paper:#eceff2; --panel:#ffffff; --ink:#14181d; --muted:#586270; --line:#d2d8de; --accent:#c93f08; --on-accent:#ffffff; --soft:#f4f6f8;
+  --display:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  --body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--paper:#12151a;--panel:#1b2026;--ink:#e8ebee;--muted:#98a3af;--line:#2b323a;--accent:#ff8a4c;--on-accent:#14181d;--soft:#161a20;color-scheme:dark}
+}
+:root[data-theme="dark"]{--paper:#12151a;--panel:#1b2026;--ink:#e8ebee;--muted:#98a3af;--line:#2b323a;--accent:#ff8a4c;--on-accent:#14181d;--soft:#161a20;color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--body)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+<style>
+.wrap{max-width:720px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:20px}
+header{display:flex;flex-direction:column;gap:6px;border-bottom:2px solid var(--ink);padding-bottom:14px}
+h1{margin:0;font:600 28px/1.1 var(--display);letter-spacing:-.01em;text-wrap:balance}
+.tag{margin:0;color:var(--muted)}
+.dedic{margin:0;font-size:13px;color:var(--muted);font-family:var(--display)}
+</style>
+<header>
+  <h1>Mr. Machine Tool</h1>
+  <p class="tag">Type a name or phrase. Get phrases that use every one of its letters exactly once.</p>
+  <p class="dedic">For Michael Morton. Rearrange his name and you get this one.</p>
+</header>
+
+<style>
+form{display:flex;flex-direction:column;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}
+label.lead{font:600 13px/1 var(--display);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+input[type=text]{flex:1 1 220px;min-width:0;font:500 18px/1.2 var(--display);padding:12px 12px;border:1px solid var(--line);border-radius:6px;background:var(--soft);color:var(--ink)}
+button{font:600 15px/1 var(--body);border-radius:6px;cursor:pointer}
+button.go{padding:12px 20px;border:0;background:var(--accent);color:var(--on-accent);min-height:46px}
+button.go[disabled]{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.eg{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.eg button{border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:6px 10px;font:500 13px/1 var(--display)}
+details{border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;font-size:14px}
+.opts{display:grid;grid-template-columns:1fr;gap:10px;margin-top:12px}
+.opts label{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.35}
+.opts input{margin-top:3px;width:18px;height:18px;accent-color:var(--accent);flex:none}
+.opts small{display:block;color:var(--muted)}
+.sel{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}
+select{font:500 14px var(--body);padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--soft);color:var(--ink)}
+@media (min-width:560px){.opts{grid-template-columns:1fr 1fr}}
+</style>
+<form id="form" autocomplete="off">
+  <label class="lead" for="name">Name or phrase</label>
+  <div class="row">
+    <input type="text" id="name" value="Michael Morton" spellcheck="false" autocapitalize="characters" aria-describedby="count">
+    <button class="go" id="go" type="submit" disabled>Loading...</button>
+  </div>
+  <div class="eg"><span id="count">13 letters</span><span aria-hidden="true">|</span><span>Try:</span>
+    <button type="button" data-eg="Still In It">Still In It</button>
+    <button type="button" data-eg="Michael Morton">Michael Morton</button>
+    <button type="button" data-eg="Ada Lovelace">Ada Lovelace</button>
+  </div>
+  <details>
+    <summary>Options</summary>
+    <div class="opts">
+      <label><input type="checkbox" id="o-slang"><span>Allow slang and text-speak<small>SMH, IKR, D'oh, Fo' ... each is flagged with its meaning.</small></span></label>
+      <label><input type="checkbox" id="o-titles"><span>Try titles<small>Mr, Mrs, Ms, Miss, Dr, Don, Lord, Lady, Sir, AG, Jr, Sr, II.</small></span></label>
+      <label><input type="checkbox" id="o-initial"><span>Try a middle initial<small>Adds one spare letter, A to Z.</small></span></label>
+      <label><input type="checkbox" id="o-hide"><span>Hide the name itself<small>If it is an anagram of itself.</small></span></label>
+      <label><input type="checkbox" id="o-punct" checked><span>Commas and hyphens<small>Lets "Daily Low Dutch Rank" become "Daily Dutch, Low-rank".</small></span></label>
+      <div class="sel"><label for="o-effort" style="display:inline">Search effort</label>
+        <select id="o-effort"><option value="quick">Quick (a few seconds)</option><option value="std" selected>Standard</option><option value="deep">Thorough (longer names)</option></select></div>
+    </div>
+  </details>
+</form>
+
+<style>
+#status{min-height:22px;font:500 13px/1.4 var(--display);color:var(--muted)}
+#status.err{color:var(--accent)}
+ol#out{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.res{display:grid;grid-template-columns:34px 1fr auto;gap:4px 12px;align-items:start;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:6px;padding:12px 12px 12px 10px}
+.res.top{border-left-color:var(--accent)}
+.n{font:600 15px/1.6 var(--display);color:var(--muted);text-align:right}
+.phrase{font:600 20px/1.3 var(--display);overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;gap:6px 12px;font:400 12px/1.4 var(--display);color:var(--muted);margin-top:4px}
+.chip{border:1px solid var(--line);border-radius:3px;padding:0 6px;color:var(--ink)}
+.copy{border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:7px 10px;font-size:13px}
+.flag{grid-column:2 / 4;font-size:13px;color:var(--muted);margin:2px 0 0}
+.flag b{font-family:var(--display);color:var(--ink)}
+.note{font-size:13px;color:var(--muted);margin:0}
+.bar{height:3px;background:var(--line);overflow:hidden;border-radius:2px}
+.bar i{display:block;height:100%;width:40%;background:var(--accent);animation:slide 1.1s ease-in-out infinite}
+@keyframes slide{0%{margin-left:-40%}100%{margin-left:100%}}
+</style>
+<section aria-live="polite" id="results">
+  <div class="bar" id="bar" hidden><i></i></div>
+  <p id="status">Loading the dictionary and language model...</p>
+  <ol id="out"></ol>
+  <p class="note" id="foot" hidden>The top three are marked in orange. The middle line of each result is its word-type pattern (N noun, V verb, ADJ adjective, ADV adverb). Scores are relative and measure how fluent a phrase is, not what it means. The final choice is yours.</p>
+</section>
+
+<style>
+footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+footer p{margin:0 0 6px}
+</style>
+<footer>
+  <p>Everything runs on your device. Nothing you type is sent anywhere.</p>
+  <p>Word lists: google-10000-english and dwyl english-words. Grammar and phrasing learned from the Brown Corpus, Project Gutenberg and NLTK web text.</p>
+</footer>
+</main>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const nameEl = $('name'), go = $('go'), statusEl = $('status'), out = $('out'), bar = $('bar'), foot = $('foot');
+  let worker = null, ready = false, runId = 0, busy = false, fallback = null;
+
+  function setStatus(msg, err) { statusEl.textContent = msg; statusEl.className = err ? 'err' : ''; }
+  function setBusy(b) { busy = b; bar.hidden = !b; go.disabled = b || !ready; go.textContent = b ? 'Working...' : (ready ? 'Find anagrams' : 'Loading...'); }
+  function letters(s) { return s.replace(/[^A-Za-z]/g, '').length; }
+  function updateCount() { const n = letters(nameEl.value); $('count').textContent = n + (n === 1 ? ' letter' : ' letters'); }
+  nameEl.addEventListener('input', updateCount);
+  document.querySelectorAll('[data-eg]').forEach((b) => b.addEventListener('click', () => {
+    nameEl.value = b.dataset.eg; updateCount(); if (ready && !busy) run();
+  }));
+
+  /* ---- engine: a worker when the browser allows one, otherwise the page's own thread */
+  function onReady() { ready = true; setBusy(false); setStatus('Ready.'); if (!out.children.length) run(); }
+  function startWorker() {
+    try {
+      worker = new Worker('worker.js');
+    } catch (e) { return startFallback(); }
+    worker.onerror = () => { worker = null; startFallback(); };
+    worker.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'ready') onReady();
+      else if (m.type === 'fatal') setStatus('Could not load the data: ' + m.msg, true);
+      else if (m.type === 'progress' && m.id === runId) setStatus(m.msg);
+      else if (m.type === 'done' && m.id === runId) show(m.res);
+      else if (m.type === 'error' && m.id === runId) { setBusy(false); setStatus('Something went wrong: ' + m.msg, true); }
+    };
+  }
+  function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load ' + src)); document.head.appendChild(s); }); }
+  async function startFallback() {
+    try {
+      await loadScript('engine.js'); await loadScript('data.js');
+      fallback = await ArsData.loadCore();
+      onReady();
+    } catch (e) { setStatus('Could not load the data: ' + e.message, true); }
+  }
+
+  function effort() {
+    const v = $('o-effort').value;
+    return v === 'quick' ? { searchSec: 3, rankSec: 2 } : v === 'deep' ? { searchSec: 12, rankSec: 6 } : { searchSec: 6, rankSec: 4 };
+  }
+
+  function run() {
+    if (!ready || busy) return;
+    const target = nameEl.value.trim();
+    const n = letters(target);
+    out.textContent = ''; foot.hidden = true;
+    if (n < 3) { setStatus('Type at least three letters.', true); return; }
+    if (n > 40) { setStatus('That is long. Try 40 letters or fewer.', true); return; }
+    const opts = Object.assign({
+      target, best: 10, slang: $('o-slang').checked, titles: $('o-titles').checked, initial: $('o-initial').checked,
+      hideSelf: $('o-hide').checked, punct: $('o-punct').checked,
+    }, effort());
+    runId++; setBusy(true); setStatus('Searching...');
+    if (worker) worker.postMessage({ type: 'run', id: runId, opts });
+    else {
+      const id = runId;
+      ArsEngine.analyze(fallback.model, fallback.common, ArsData.loadRich, fallback.slang, opts, (m) => { if (id === runId) setStatus(m); })
+        .then(show).catch((err) => { setBusy(false); setStatus('Something went wrong: ' + err.message, true); });
+    }
+  }
+  $('form').addEventListener('submit', (e) => { e.preventDefault(); run(); });
+
+  function el(tag, cls, text) { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
+
+  function show(r) {
+    setBusy(false);
+    out.textContent = '';
+    const lvl = r.level === 'standard' ? '' : ' Guardrails were relaxed (' + r.level + ' level) to find these.';
+    if (!r.results.length) {
+      setStatus('Nothing found, even with the guardrails down. Try titles, a middle initial or slang.', true);
+      return;
+    }
+    setStatus(r.found.toLocaleString() + ' anagrams of ' + r.letters + ' letters found in ' + r.solveSec.toFixed(1) + 's.' +
+      (r.timedOut ? ' (Search hit its time limit; more may exist.)' : '') + lvl);
+    r.results.forEach((x, i) => {
+      const li = el('li', 'res' + (i < 3 ? ' top' : ''));
+      li.appendChild(el('div', 'n', String(i + 1)));
+      const body = el('div');
+      body.appendChild(el('div', 'phrase', x.text));
+      const meta = el('div', 'meta');
+      meta.appendChild(el('span', null, x.tags.join(' ')));
+      meta.appendChild(el('span', null, 'score ' + x.score.toFixed(2)));
+      if (x.label) meta.appendChild(el('span', 'chip', '+' + x.label));
+      body.appendChild(meta);
+      li.appendChild(body);
+      const cp = el('button', 'copy', 'Copy'); cp.type = 'button';
+      cp.addEventListener('click', () => {
+        try { navigator.clipboard.writeText(x.text).then(() => { cp.textContent = 'Copied'; setTimeout(() => { cp.textContent = 'Copy'; }, 1200); }, () => { cp.textContent = 'Select text'; }); }
+        catch (e) { cp.textContent = 'Select text'; }
+      });
+      li.appendChild(cp);
+      x.flags.forEach((f) => {
+        const p = el('p', 'flag');
+        const b = el('b', null, f.word);
+        p.appendChild(b); p.appendChild(document.createTextNode(' (' + f.kind + '): ' + f.meaning));
+        li.appendChild(p);
+      });
+      out.appendChild(li);
+    });
+    foot.hidden = false;
+  }
+
+  setBusy(false); updateCount();
+  startWorker();
+})();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
